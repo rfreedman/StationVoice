@@ -224,6 +224,7 @@ let audioFileCheckGeneration = 0;
 /** @type {Array.<{spelling: string, ipa: string, alternate: string}>} */
 let phonemeEntries = [];
 let phonemeEditIndex = -1;
+let phonemeEditScrollY = null;
 let phonemeMatchTimer = 0;
 let editingScheduleId = null;
 let currentUser = null;
@@ -4548,11 +4549,21 @@ function applyPhonemeReadOnly() {
 function beginPhonemeEdit(index) {
   const entry = phonemeEntries[index];
   if (!entry) return;
+  if (phonemeEditScrollY === null) phonemeEditScrollY = window.scrollY;
   phonemeEditIndex = index;
-  document.getElementById("phoneme-spelling").value = entry.spelling;
+  const spelling = document.getElementById("phoneme-spelling");
+  spelling.value = entry.spelling;
   document.getElementById("phoneme-ipa").value = entry.ipa || "";
   document.getElementById("phoneme-alternate").value = entry.alternate || "";
   document.getElementById("phoneme-cancel").classList.remove("hidden");
+  spelling.scrollIntoView({ behavior: "smooth", block: "start" });
+  spelling.focus();
+}
+
+function restorePhonemeEditScroll() {
+  if (phonemeEditScrollY === null) return;
+  window.scrollTo({ top: phonemeEditScrollY, behavior: "smooth" });
+  phonemeEditScrollY = null;
 }
 
 function clearPhonemeForm() {
@@ -4606,7 +4617,10 @@ async function savePhonemeForm() {
   const row = { spelling, ipa, alternate };
   if (phonemeEditIndex >= 0) next[phonemeEditIndex] = row;
   else next.push(row);
-  if (await putPhonemeEntries(next)) clearPhonemeForm();
+  if (await putPhonemeEntries(next)) {
+    clearPhonemeForm();
+    restorePhonemeEditScroll();
+  }
 }
 
 async function deletePhonemeEntry(index) {
@@ -4946,6 +4960,7 @@ document.getElementById("phoneme-save").addEventListener("click", () => {
 document.getElementById("phoneme-cancel").addEventListener("click", () => {
   setError("phoneme-error", "");
   clearPhonemeForm();
+  restorePhonemeEditScroll();
 });
 document.getElementById("nav-admin").addEventListener("click", () => goToHash("#/admin/users"));
 document.getElementById("admin-tab-users").addEventListener("click", () => goToHash("#/admin/users"));
