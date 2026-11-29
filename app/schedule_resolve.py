@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.api_types import ScheduleRow
 from app.models import Announcement, Schedule, StoreDocument
@@ -12,7 +13,7 @@ from app.schedule_match import overlay_matches, pick_overlay
 from app.schedule_play import announcement_cannot_play, newsline_blocks_slot
 from app.schedule_summary import summarize
 from app.schedule_warnings import schedule_warning
-from app.slots import Slot, as_local, iter_day_slots, iter_slots, zone_for
+from app.slots import Slot, as_local, iter_day_slots, iter_slots, slot_from_key, zone_for
 from app.spoken_length import blocks_playback, too_long_parts
 
 CONFLICT_HORIZON_DAYS = 70
@@ -214,15 +215,54 @@ def resolve_slot(document: StoreDocument, slot: Slot) -> ResolvedSlot:
     return _substitution(document, skipped, played)
 
 
+def _consumed_baseline_steps(document: StoreDocument, after: datetime, zone: ZoneInfo) -> int:
+    """Rotation steps already fired inside ``(after, last_consumed_slot]``.
+
+    ``resolve_window`` simulates the baseline walk from the live rotation
+    index, but every baseline-owned slot before that index position has
+    already consumed the real index once. Rewinding by this count keeps
+    windows that start in the past (the day clock, the sync lookback)
+    aligned with what actually fired.
+    """
+    key = document.rotation.last_consumed_slot
+    if not key:
+        return 0
+    try:
+        last = slot_from_key(key, zone)
+    except ValueError:
+        return 0
+    if last.center <= after:
+        return 0
+    order = effective_baseline_order(document)
+    if not order:
+        return 0
+    if take_baseline(document, order, document.rotation.index)[0] is None:
+        return 0
+    steps = 0
+    for slot in iter_slots(after, last.center + timedelta(microseconds=1), zone):
+        winner, _ties = pick_overlay(document.schedules, slot)
+        if winner is not None and not _overlay_unplayable(document, winner):
+            continue
+        steps += 1
+    return steps
+
+
 def resolve_window(
     document: StoreDocument,
     after: datetime,
     until: datetime,
 ) -> list[ResolvedSlot]:
-    """Upcoming slots with a simulated baseline walk (does not persist rotation)."""
+    """Upcoming slots with a simulated baseline walk (does not persist rotation).
+
+    When ``after`` lies before the last consumed slot, the walk is rewound by
+    the steps those past slots already consumed, so past labels match the
+    fires that really happened and future labels stay on the live index.
+    """
     zone = zone_for(document.settings.timezone)
     order = effective_baseline_order(document)
     index = document.rotation.index % len(order) if order else 0
+    if order:
+        index = (index - _consumed_baseline_steps(document, after, zone)) % len(order)
     results: list[ResolvedSlot] = []
     for slot in iter_slots(after, until, zone):
         winner, _ties = pick_overlay(document.schedules, slot)

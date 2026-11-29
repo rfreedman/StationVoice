@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from app.models import (
     Announcement,
+    Rotation,
     Schedule,
     Settings,
     StoreDocument,
@@ -15,6 +16,7 @@ from app.models import (
 )
 from app.schedule_logic import (
     ResolvedSlot,
+    clock_for_day,
     find_conflicts,
     next_rotation,
     overlay_matches,
@@ -324,6 +326,63 @@ def test_rotation_does_not_advance_twice_for_the_same_slot() -> None:
     )
     order2, index2, _key = next_rotation(again, "2026-09-01T12:00")
     assert (order2, index2) == (order, index)
+
+
+def _after_first_baseline_fire(document: StoreDocument) -> StoreDocument:
+    """Document whose first baseline (order position 0) just fired at 08:00."""
+    order, index, key = next_rotation(document, "2026-09-01T08:00")
+    return document.model_copy(
+        update={"rotation": Rotation(order=order, index=index, last_consumed_slot=key)}
+    )
+
+
+def _clock_by_stamp(document: StoreDocument, day: date) -> dict[str, ResolvedSlot]:
+    return {item.slot.stamp: item for item in clock_for_day(document, day)}
+
+
+def test_day_clock_labels_consumed_slot_with_the_baseline_that_fired() -> None:
+    # 2026-09-01 is a Tuesday; the 07:00 overlay owns its slot and must not
+    # count as a consumed baseline step.
+    overlay = _weekly(id="n1", announcement_id="a1", days=["tue"], slots=["07:00"])
+    fired = _after_first_baseline_fire(
+        _doc(
+            _ann(id="a1"),
+            _ann(id="a2"),
+            _ann(id="a3"),
+            schedules=[
+                _baseline("a1", id="s1"),
+                _baseline("a2", id="s2"),
+                _baseline("a3", id="s3"),
+                overlay,
+            ],
+        )
+    )
+    clock = _clock_by_stamp(fired, date(2026, 9, 1))
+    assert clock["08:00"].schedule is not None
+    assert clock["08:00"].schedule.id == "s1"
+    assert clock["07:00"].source == "overlay"
+    # The next slot lines up with the live rotation index (s2 is next).
+    assert clock["08:30"].schedule is not None
+    assert clock["08:30"].schedule.id == "s2"
+
+
+def test_window_starting_after_last_consumed_slot_is_not_rewound() -> None:
+    fired = _after_first_baseline_fire(
+        _doc(
+            _ann(id="a1"),
+            _ann(id="a2"),
+            _ann(id="a3"),
+            schedules=[
+                _baseline("a1", id="s1"),
+                _baseline("a2", id="s2"),
+                _baseline("a3", id="s3"),
+            ],
+        )
+    )
+    after = datetime(2026, 9, 1, 9, 0, tzinfo=ZONE)
+    until = datetime(2026, 9, 1, 11, 0, tzinfo=ZONE)
+    rows = resolve_window(fired, after, until)
+    assert [item.schedule.id for item in rows if item.schedule is not None] == ["s2", "s3", "s1"]
 
 
 def test_weekly_newsline_overlay_plays_the_newsline_item(monkeypatch: pytest.MonkeyPatch) -> None:
