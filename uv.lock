@@ -1944,7 +1944,7 @@ wheels = [
 
 [[package]]
 name = "stationvoice"
-version = "0.52.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "apscheduler" },
