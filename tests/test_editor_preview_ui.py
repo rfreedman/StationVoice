@@ -180,7 +180,7 @@ def test_library_has_speak_stop_and_detail_has_delete() -> None:
 def test_library_filter_is_single_choice_sorted_by_name() -> None:
     source = APP_JS.read_text(encoding="utf-8")
     html = (APP_JS.parent / "index.html").read_text(encoding="utf-8")
-    library_panel = html.split("Announcement library", 1)[1].split('id="view-help"', 1)[0]
+    library_panel = html.split("Announcement library", 1)[1].split('id="view-phonemes"', 1)[0]
     assert 'id="library-filter"' in library_panel
     assert 'id="library-filter-count"' in library_panel
     assert 'value="all" selected>All</option>' in library_panel

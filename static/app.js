@@ -132,6 +132,33 @@ const PTT_TONE_SECONDS = 0.2;
  * @property {string|null} [next_run_at]
  */
 
+// <external-button> wraps its label in an anchor that opens in a new tab,
+// with an external-link icon and a screen-reader hint. Light DOM so the
+// page's ghost/small button styles apply to the inner anchor.
+class ExternalButton extends HTMLElement {
+  connectedCallback() {
+    if (this.querySelector("a")) return; // already upgraded
+    const link = document.createElement("a");
+    link.className = "ghost small";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.href = this.getAttribute("href") || "#";
+    link.append(document.createTextNode(this.textContent.trim()));
+    link.insertAdjacentHTML(
+      "beforeend",
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>'
+    );
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = "(opens in a new tab)";
+    link.append(sr);
+    this.textContent = ""; // clear the host label so it is not read twice
+    this.append(link);
+  }
+}
+
+customElements.define("external-button", ExternalButton);
+
 // Day/month labels and template priorities come from GET /api/meta (app/models.py).
 /** @type {ScheduleMeta|null} */
 let scheduleMeta = null;
@@ -1287,27 +1314,11 @@ function shortCalendarLabel(label) {
   return String(label).slice(0, 3);
 }
 
-function renderPriorityDefaults() {
-  const el = document.getElementById("priority-defaults");
-  if (!el || !scheduleMeta) return;
-  const priorities = scheduleMeta.default_priority;
-  const standard = [priorities.weekly, priorities.monthly];
-  const standardText = standard.every((value) => value === standard[0])
-    ? `weekly/monthly ${standard[0]}`
-    : `weekly ${priorities.weekly}, monthly ${priorities.monthly}`;
-  const countdownText =
-    priorities.range === priorities.monthly_range
-      ? String(priorities.range)
-      : `${priorities.range} (event countdown), ${priorities.monthly_range} (monthly countdown)`;
-  el.textContent = `Defaults: emergency ${priorities.emergency}, ${standardText}, event countdown ${countdownText}.`;
-}
-
 async function ensureScheduleMeta() {
   if (scheduleMeta) return scheduleMeta;
   const res = await fetch("/api/meta");
   if (!res.ok) throw new Error("Could not load schedule options");
   scheduleMeta = await res.json();
-  renderPriorityDefaults();
   return scheduleMeta;
 }
 
@@ -4710,7 +4721,6 @@ function routeKey(hash = location.hash) {
   if (parts[0] === "login") return "login";
   if (parts[0] === "setup") return "setup";
   if (parts[0] === "users" || parts[0] === "admin") return "admin";
-  if (parts[0] === "help") return "help";
   if (parts[0] === "phonemes") return "phonemes";
   if (parts[0] === "announcements") return parts[1] === "new" ? "ann-new" : `ann/${parts[1]}`;
   if (parts[0] === "schedules") {
@@ -4766,7 +4776,6 @@ async function route() {
       history.replaceState(null, "", editorKey === "home" ? "#/" : location.hash);
       ignoreHashChange = false;
       if (editorKey === "home") showScreen("view-home");
-      else if (editorKey === "help") showScreen("view-help");
       else if (editorKey === "phonemes") showScreen("view-phonemes");
       else if (String(editorKey).startsWith("admin")) {
         showScreen("view-admin");
@@ -4822,14 +4831,6 @@ async function route() {
       } else {
         refreshBrandingPreview();
       }
-      return;
-    }
-    if (parts[0] === "help") {
-      stopHomePolling();
-      await ensureScheduleMeta();
-      showScreen("view-help");
-      editorKey = "help";
-      clearEditorGuard();
       return;
     }
     if (parts[0] === "phonemes") {
@@ -4923,7 +4924,6 @@ for (const id of [
   });
 }
 document.getElementById("nav-home").addEventListener("click", () => goToHash("#/"));
-document.getElementById("nav-help").addEventListener("click", () => goToHash("#/help"));
 document.getElementById("nav-phonemes").addEventListener("click", () => goToHash("#/phonemes"));
 document.getElementById("back-phonemes").addEventListener("click", () => goToHash("#/"));
 document.getElementById("use-phoneme-dictionary").addEventListener("change", () => {

@@ -45,7 +45,7 @@
           <span id="nav-user" class="nav-user hidden"></span>
           <div class="mast-nav-row">
             <button type="button" class="ghost small" id="nav-home">Home</button>
-            <button type="button" class="ghost small" id="nav-help">How to schedule</button>
+            <external-button id="nav-help" href="https://rfreedman.github.io/StationVoice">Help&nbsp;</external-button>
             <button type="button" class="ghost small" id="nav-phonemes">Pronunciations</button>
             <button type="button" class="ghost small hidden" id="nav-admin">Admin</button>
             <button type="button" class="ghost small hidden" id="nav-logout">Log out</button>
@@ -671,112 +671,6 @@ Repeater timeout 180 seconds.</p>
           </div>
           </details>
         </section>
-      </section>
-
-      <section id="view-help" class="screen">
-        <article class="help">
-          <h2>How to schedule</h2>
-          <p>
-            The repeater clock is a row of <strong>slots</strong>: every hour and every half-hour
-            (00:00, 00:30, 01:00, … 23:30). Something is chosen for each slot. You write the words
-            once in the library, then point one or more schedules at that text.
-          </p>
-
-          <h3>1. Write the announcement</h3>
-          <p>
-            Open <strong>New announcement</strong> and save the spoken text. The same text can be used
-            by a baseline schedule, an overlay, or both. Timing does not live on the text.
-          </p>
-          <p>
-            Saving measures how long the text takes to play. The limit is the repeater timeout minus
-            2 seconds (178 seconds when the timeout is 180). A longer announcement is kept and marked
-            too long: shorten it and save again before it can be scheduled. A schedule that already
-            points at one plays the baseline for that slot instead, or stays silent if no baseline fits.
-          </p>
-          <p>
-            <strong>Amateur Radio Newsline</strong> is a library type that plays the current week's
-            report. Choose an existing spoken station ID, and optionally an opening and a closing.
-            A weekly schedule points at that item. Download times are on the home screen.
-          </p>
-
-          <h3>2. Fill the clock with a baseline</h3>
-          <p>
-            Create a <strong>Baseline</strong> schedule and pick an announcement. That text plays in
-            every slot that nothing else claims, exactly on the hour or half-hour.
-          </p>
-          <p>
-            You may add more than one baseline. They take turns: each is used once, then the list
-            starts over. Enable <strong>Shuffle baseline order each cycle</strong> if you want a new
-            order when the list restarts. Disable a baseline to take it out of the rotation without
-            deleting the text.
-          </p>
-
-          <h3>3. Override a slot when you need something else</h3>
-          <p>
-            Overlays replace the baseline for the slots they match. The overlay still belongs to that
-            slot even if you slide the fire time a few minutes early or late. Example: the 15:30 slot
-            shifted −5 minutes transmits at <strong>15:25</strong>. Nothing plays at 15:30. The 15:00
-            slot is unchanged.
-          </p>
-          <p>The shift must stay inside the slot window (default ±10 minutes around the slot time).</p>
-          <ul>
-            <li>
-              <strong>Weekly</strong> — a weekday and a slot, often a few minutes early. Example:
-              Sundays, 21:00 slot, −5 minutes → 20:55, every Sunday.
-            </li>
-            <li>
-              <strong>Monthly</strong> — the 1st, 2nd, 3rd, or 4th weekday of the month, plus
-              months to skip (August off).
-            </li>
-            <li>
-              <strong>Event countdown</strong> — every slot from a start date up to an event slot, but
-              not the event slot itself and not later slots that same day. After that day it stops.
-              Put a weekly or monthly overlay on the event slot if the net or meeting needs its own
-              announcement.
-            </li>
-            <li>
-              <strong>Monthly countdown</strong> — the same until-event rule, repeating each month.
-              Choose the event (for example the 1st Wednesday at 19:00) and how many days before
-              that event the promo should start. Skip months if needed.
-            </li>
-            <li>
-              <strong>Silence</strong> — occupy a slot and transmit nothing (for example while a net is
-              already on the air).
-            </li>
-            <li>
-              <strong>Emergency</strong> — wins every slot until you turn it off. It does not interrupt
-              a transmission that has already started.
-            </li>
-          </ul>
-          <p>
-            Template names such as “Weekly” are only starting points. Rename the schedule to
-            whatever the operators will recognize.
-          </p>
-
-          <h3>4. When two overlays want the same slot</h3>
-          <p>
-            The higher priority wins. <span id="priority-defaults"></span>
-            A Sunday 21:00 net therefore beats a week-long meeting promo on that one slot. Two
-            overlays of the same priority on the same slot cannot both be saved.
-          </p>
-
-          <h3 id="todays-schedule-grid-vs-what-played">Today's schedule grid vs what played</h3>
-          <p>
-            The home schedule clock shows what would fire <strong>now</strong> for each slot
-            today, using the current baseline rotation — not a log of what already went on-air.
-            Earlier today, rows can show a different name than what actually transmitted after
-            schedule edits, shuffle changes, or a server restart. Use logs on the NUC for a
-            record of what aired.
-          </p>
-
-          <h3>Suggested first setup</h3>
-          <ol>
-            <li>Create a station-ID announcement and a baseline schedule that uses it.</li>
-            <li>Add a Weekly overlay for Sunday 21:00, −5 minutes.</li>
-            <li>Add a Monthly overlay for the first Wednesday 19:00, −5 minutes, skip August if needed.</li>
-            <li>For an upcoming in-person meeting, add an Event countdown from today until the meeting slot.</li>
-          </ol>
-        </article>
       </section>
 
       <section id="view-phonemes" class="screen">

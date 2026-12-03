@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://w2zq.com">
-    <img src="static/docs/dvra-logo.png" width="200" alt="Delaware Valley Radio Association">
+    <img src="static/dvra-logo.png" width="200" alt="Delaware Valley Radio Association">
   </a>
 </p>
 
