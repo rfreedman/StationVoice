@@ -133,6 +133,45 @@ def _remove_report_files(folder: Path, number: int) -> None:
         shutil.rmtree(stories)
 
 
+def _prune_after_split(
+    root: Path | None, keep_number: int, preserve_number: int | None
+) -> None:
+    """Delete artifacts a successful split no longer needs.
+
+    Playback reads only the story slices and the transcript, so the full-episode
+    MP3 of the current report and the directories of older reports are removed.
+    Never raises: pruning must not fail a completed split.
+    """
+    base = _news_root(root)
+    audio = base / str(keep_number) / f"Report{keep_number}.mp3"
+    if audio.is_file():
+        try:
+            audio.unlink()
+            log.info("Removed processed Newsline audio: %s", audio)
+        except OSError:
+            log.warning(
+                "Could not remove processed Newsline audio %s", audio, exc_info=True
+            )
+    try:
+        children = list(base.iterdir())
+    except OSError:
+        log.warning("Could not list %s to prune old reports", base, exc_info=True)
+        return
+    for child in children:
+        if not child.is_dir() or not (child.name.isascii() and child.name.isdigit()):
+            continue
+        number = int(child.name)
+        if number == keep_number or number == preserve_number:
+            continue
+        try:
+            shutil.rmtree(child)
+            log.info("Removed old Newsline report %s (%s)", number, child)
+        except OSError:
+            log.warning(
+                "Could not remove old Newsline report dir %s", child, exc_info=True
+            )
+
+
 def _settings_now() -> tuple[datetime, str, str, int, ZoneInfo, int]:
     from app.config import (
         NEWS_CHECK_START,
@@ -355,6 +394,7 @@ def run_check(*, manual: bool, root: Path | None = None) -> NewsState:
         state.error = None
         state.last_outcome = "new"
         log.info("Newsline report %s is ready", number)
+        _prune_after_split(root, number, state.split_failed_report)
     except (OSError, SplitError, ValueError) as exc:
         if downloaded and number is not None:
             state.split_failed_report = number

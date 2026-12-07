@@ -218,6 +218,73 @@ def test_manual_check_runs_outside_the_window_without_the_network(monkeypatch: p
     assert (tmp_path / "2554" / "stories").is_dir() or state.error is None
 
 
+def test_successful_split_prunes_old_reports_and_processed_audio(
+    monkeypatch: pytest.MonkeyPatch, store: AnnouncementStore, tmp_path: Path
+) -> None:
+    _ = store
+    monkeypatch.setattr("app.newsline.state.NEWSLINE_DIR", tmp_path)
+    for number in (2559, 2560, 2561):
+        folder = tmp_path / str(number)
+        (folder / "stories").mkdir(parents=True)
+        _ = (folder / f"Report{number}.mp3").write_bytes(b"audio")
+        _ = (folder / f"nsln{number}.txt").write_text(
+            f"Amateur Radio Newsline Report {number} for Friday, December 4th, 2026\n",
+            encoding="utf-8",
+        )
+    (tmp_path / "cache" / "slices").mkdir(parents=True)
+    _ = (tmp_path / "cache" / "slices" / "scratch.json").write_text("{}", encoding="utf-8")
+
+    class Report:
+        report_number: int = 2562
+        audio_url: str = "http://example.invalid/Report2562.mp3"
+        script_url: str = "http://example.invalid/nsln2562.txt"
+
+    def ffmpeg_available() -> bool:
+        return True
+
+    def fetch_feed() -> None:
+        return None
+
+    def latest_report(_feed: object) -> Report:
+        return Report()
+
+    def download(_url: str, dest: Path) -> None:
+        if dest.suffix == ".txt":
+            _ = dest.write_text(
+                "Amateur Radio Newsline Report 2562 for Friday, December 11th, 2026\n",
+                encoding="utf-8",
+            )
+        else:
+            _ = dest.write_bytes(b"audio")
+
+    def split(**kwargs: object) -> None:
+        _ = kwargs
+        (tmp_path / "2562" / "stories").mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr("app.newsline.poll.ffmpeg_available", ffmpeg_available)
+    monkeypatch.setattr("app.newsline.poll.fetch_feed", fetch_feed)
+    monkeypatch.setattr("app.newsline.poll.latest_report", latest_report)
+    monkeypatch.setattr("app.newsline.poll.download_file", download)
+    monkeypatch.setattr("app.newsline.poll.split_report", split)
+    _auto_manual_choice(monkeypatch)
+    state = run_check(manual=True, root=tmp_path)
+    assert state.split_ok
+    assert state.report_number == 2562
+    assert state.error is None
+    # Old report directories are removed entirely.
+    assert not (tmp_path / "2559").exists()
+    assert not (tmp_path / "2560").exists()
+    assert not (tmp_path / "2561").exists()
+    # The current report keeps its story slices and transcript, but not the
+    # full-episode MP3 (playback only reads stories/ and nsln*.txt).
+    assert (tmp_path / "2562" / "stories").is_dir()
+    assert (tmp_path / "2562" / "nsln2562.txt").is_file()
+    assert not (tmp_path / "2562" / "Report2562.mp3").exists()
+    # State and cache are untouched.
+    assert (tmp_path / "state.json").is_file()
+    assert (tmp_path / "cache" / "slices" / "scratch.json").is_file()
+
+
 def test_check_reports_download_and_processing_then_an_unchanged_report(monkeypatch: pytest.MonkeyPatch, store: AnnouncementStore, tmp_path: Path) -> None:
     _ = store
     calls = {"download": 0, "split": 0}
@@ -728,7 +795,9 @@ def test_manual_check_redownloads_after_a_failed_split(monkeypatch: pytest.Monke
     assert not failed_slice.exists()
     assert kept_align.is_file()
     assert kept_slice.is_file()
-    assert (tmp_path / "2557" / "Report2557.mp3").read_bytes() == b"audio"
+    # The fresh re-download happened (the stub asserts the stale file was gone
+    # before writing), and the successful split pruned the full-episode MP3.
+    assert not (tmp_path / "2557" / "Report2557.mp3").exists()
 
 
 def test_newer_report_downloads_after_a_failed_split(monkeypatch: pytest.MonkeyPatch, store: AnnouncementStore, tmp_path: Path) -> None:
