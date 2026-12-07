@@ -447,6 +447,8 @@ def handle_fire(ctx: FireContext, deps: FireDeps) -> FireOutcome:
                     deps.consume_baseline(schedule.id, ctx.slot_key)
             log.info("Fire transmitted; %s", who)
             return FireOutcome.TRANSMITTED
+        if deps.set_running_starting:
+            deps.set_running_starting(announcement, schedule.id)
         try:
             chunks = materialize_chunks(deps.synthesize(announcement))
         except Exception as exc:

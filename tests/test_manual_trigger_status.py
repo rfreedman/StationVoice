@@ -29,8 +29,10 @@ from app.scheduler import (
     finish_manual_trigger,
     get_running,
     run_manual_trigger,
+    run_scheduled_fire,
     set_running,
 )
+from app.slots import zone_for
 from tests.test_api import seed_baseline
 from tests.jsonutil import json_dict
 
@@ -189,3 +191,108 @@ def test_clear_running_without_inflight_still_notifies(store: AnnouncementStore,
     notifies.clear()
     clear_running()
     assert notifies == [{"force": True}]
+
+
+def test_schedules_poll_reports_starting_during_scheduled_fire_gap(
+    client: TestClient,
+    store: AnnouncementStore,
+    radio: StubRadio,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A scheduled fire shows "starting" before PTT keys, not the next slot's countdown."""
+    _ = radio
+
+    def no_sleep(_seconds: float) -> None:
+        return
+
+    in_synth = threading.Event()
+    release = threading.Event()
+
+    def slow_chunks_for(_item: Announcement) -> list[PcmChunk]:
+        in_synth.set()
+        _ = release.wait(5)
+        return [PcmChunk(pcm_int16=b"\x00\x00", sample_rate=22050)]
+
+    def play(_chunks: Iterable[PcmChunk]) -> None:
+        _ = list(_chunks)
+
+    monkeypatch.setattr("app.scheduler_fire.time.sleep", no_sleep)
+    monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", slow_chunks_for)
+    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.scheduler_fire.sync_jobs", lambda: None)
+
+    announcement, schedule = seed_baseline(store)
+    zone = zone_for(store.document().settings.timezone)
+    noon = datetime.now(zone).replace(hour=12, minute=0, second=0, microsecond=0)
+    slot_key = noon.strftime("%Y-%m-%dT%H:%M")
+    result: dict[str, str] = {}
+
+    def fire() -> None:
+        result["r"] = run_scheduled_fire(slot_key)
+
+    worker = threading.Thread(target=fire)
+    worker.start()
+    try:
+        assert in_synth.wait(5)
+        payload = json_dict(client.get("/api/schedules", headers={BACKGROUND_POLL_HEADER: "1"}))
+        upcoming = cast(dict[str, object], payload["upcoming"])
+        assert upcoming["status"] == "running"
+        assert upcoming["phase"] == "starting"
+        assert upcoming["schedule_id"] == schedule.id
+        assert upcoming["announcement_id"] == announcement.id
+    finally:
+        release.set()
+        worker.join(5)
+    assert result["r"] == "transmitted"
+    assert get_running() is None
+
+
+def test_manual_trigger_synthesis_gap_keeps_pending_row_not_running(
+    client: TestClient,
+    store: AnnouncementStore,
+    radio: StubRadio,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Manual triggers report the pending row, not the scheduled-fire starting phase."""
+    _ = radio
+
+    def no_sleep(_seconds: float) -> None:
+        return
+
+    in_synth = threading.Event()
+    release = threading.Event()
+
+    def slow_chunks_for(_item: Announcement) -> list[PcmChunk]:
+        in_synth.set()
+        _ = release.wait(5)
+        return [PcmChunk(pcm_int16=b"\x00\x00", sample_rate=22050)]
+
+    monkeypatch.setattr("app.scheduler_fire.time.sleep", no_sleep)
+    monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", slow_chunks_for)
+
+    def play(_chunks: Iterable[PcmChunk]) -> None:
+        _ = list(_chunks)
+
+    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+
+    _announcement, schedule = seed_baseline(store)
+    result: dict[str, str] = {}
+
+    def trigger() -> None:
+        result["r"] = run_manual_trigger(schedule.id)
+
+    worker = threading.Thread(target=trigger)
+    worker.start()
+    try:
+        assert in_synth.wait(5)
+        payload = json_dict(client.get("/api/schedules", headers={BACKGROUND_POLL_HEADER: "1"}))
+        upcoming = cast(dict[str, object], payload["upcoming"])
+        assert upcoming["status"] == "waiting"
+        pending = cast(list[dict[str, object]], payload["pending_manual_triggers"])
+        assert len(pending) == 1
+        assert pending[0]["phase"] == "in_progress"
+        assert get_running() is None
+    finally:
+        release.set()
+        worker.join(5)
+    assert result["r"] == "transmitted"

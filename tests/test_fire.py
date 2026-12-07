@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import timedelta
 
 import pytest
 
 from app.audio import PcmChunk
 from app.fire import handle_fire
-from app.models import Announcement, parse_schedule
+from app.fire_types import FireOutcome
+from app.models import Announcement, NewslineAnnouncement, parse_schedule
 from app.radio import StubRadio, transmit
 from tests.fire_helpers import NOW, make_announcement, make_ctx, make_deps
 
@@ -77,6 +78,109 @@ def test_set_running_hooks_around_playback() -> None:
     assert handle_fire(make_ctx(), deps) == "transmitted"
     assert seen == ["start", "end"]
     assert extras["played"] == ["play"]
+
+
+def _starting_recorder(events: list[str]) -> Callable[..., None]:
+    def set_running_starting(
+        announcement: Announcement,
+        schedule_id: str,
+        *,
+        piece_label: str | None = None,
+        story_index: int | None = None,
+        story_total: int | None = None,
+    ) -> None:
+        _ = (announcement, schedule_id, piece_label, story_index, story_total)
+        events.append("starting")
+
+    return set_running_starting
+
+
+def test_set_running_starting_marks_slot_in_flight_before_ptt_key() -> None:
+    radio = StubRadio()
+    announcement = make_announcement()
+    deps, extras = make_deps(announcement, radio)
+    events: list[str] = []
+    starting_args: list[tuple[str, str]] = []
+
+    def set_running_starting(
+        announcement: Announcement,
+        schedule_id: str,
+        *,
+        piece_label: str | None = None,
+        story_index: int | None = None,
+        story_total: int | None = None,
+    ) -> None:
+        _ = (piece_label, story_index, story_total)
+        starting_args.append((announcement.id, schedule_id))
+        events.append("starting")
+
+    def set_running(
+        announcement: Announcement,
+        schedule_id: str,
+        *,
+        piece_label: str | None = None,
+        story_index: int | None = None,
+        story_total: int | None = None,
+    ) -> None:
+        _ = (announcement, schedule_id, piece_label, story_index, story_total)
+        events.append("ptt_key")
+
+    def synthesize(_item: Announcement) -> list[PcmChunk]:
+        events.append("synthesize")
+        return [PcmChunk(pcm_int16=b"\x00\x00", sample_rate=22050)]
+
+    deps.set_running_starting = set_running_starting
+    deps.set_running = set_running
+    deps.clear_running = lambda: events.append("end")
+    deps.synthesize = synthesize
+    assert handle_fire(make_ctx(), deps) == "transmitted"
+    assert starting_args == [("ann1", "sched1")]
+    assert events == ["starting", "synthesize", "ptt_key", "end"]
+    assert extras["played"] == ["play"]
+
+
+def test_set_running_starting_skipped_when_lock_held() -> None:
+    radio = StubRadio()
+    announcement = make_announcement()
+    deps, extras = make_deps(announcement, radio)
+    events: list[str] = []
+    deps.set_running_starting = _starting_recorder(events)
+    lock = extras["lock"]
+    _ = lock.acquire()
+    try:
+        assert handle_fire(make_ctx(), deps) == "skipped_lock"
+    finally:
+        lock.release()
+    assert events == []
+    assert extras["played"] == []
+
+
+def test_set_running_starting_not_called_for_newsline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    radio = StubRadio()
+    bookend = make_announcement()
+    announcement = NewslineAnnouncement(
+        name="Newsline",
+        station_id_announcement_id=bookend.id,
+    )
+    deps, _extras = make_deps(announcement, radio)
+    events: list[str] = []
+    deps.set_running_starting = _starting_recorder(events)
+
+    def fake_transmit_newsline(
+        deps: object,
+        ctx: object,
+        announcement: object,
+        schedule: object,
+    ) -> FireOutcome:
+        _ = (deps, ctx, announcement, schedule)
+        events.append("newsline")
+        return FireOutcome.DROPPED
+
+    monkeypatch.setattr("app.fire._transmit_newsline", fake_transmit_newsline)
+    assert handle_fire(make_ctx(), deps) in {FireOutcome.DROPPED, FireOutcome.TRANSMITTED}
+    assert "starting" not in events
 
 
 def test_fire_renders_pcm_before_keying_ptt() -> None:

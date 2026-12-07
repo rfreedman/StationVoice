@@ -95,6 +95,38 @@ def _set_running(
     _notify_home_live(force=True)
 
 
+def _set_running_starting(
+    announcement: Announcement,
+    schedule_id: str,
+    *,
+    piece_label: str | None = None,
+    story_index: int | None = None,
+    story_total: int | None = None,
+) -> None:
+    """Mark the slot's announcement as in-flight before PTT keys.
+
+    Called right after the playback lock is acquired: synthesis, the
+    clear-channel wait, and the PTT lead can take seconds, and without this
+    the home "next run" panel falls through to the *next* slot ("Waiting")
+    during that gap.
+    """
+    global _running
+    with _running_lock:
+        _running = {
+            "announcement_id": announcement.id,
+            "announcement_name": announcement.name,
+            "schedule_id": schedule_id,
+            "started_at": datetime.now(_station_zone()).isoformat(),
+            "phase": "starting",
+            "clear_seconds": 0.0,
+            "clear_remaining_seconds": None,
+            "piece_label": piece_label,
+            "story_index": story_index,
+            "story_total": story_total,
+        }
+    _notify_home_live(force=True)
+
+
 def _set_running_wait(
     *,
     phase: RunningPhase,
@@ -246,6 +278,7 @@ def run_scheduled_fire(
         load=load,
         ptt_lead_seconds=app_config.PTT_LEAD_SECONDS,
         set_running=_set_running,
+        set_running_starting=_set_running_starting,
         clear_running=_clear_running,
         set_running_wait=_set_running_wait,
         not_ready_deadline=slot.center + timedelta(minutes=document.settings.slot_half_window_minutes),

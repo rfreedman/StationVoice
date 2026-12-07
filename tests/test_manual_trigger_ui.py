@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterable, Iterator
+from datetime import datetime
 from typing import cast
 
 import pytest
@@ -151,3 +152,56 @@ def test_clear_hold_countdown_then_starting_now(page: Page, live_server: tuple[s
     finally:
         clear_manual_inflight(schedule.id)
         notify_home_live_status(force=True)
+
+
+def test_scheduled_fire_shows_starting_before_running(
+    page: Page,
+    live_server: tuple[str, Schedule],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slot fire shows "Starting" during the synthesize gap, not the next slot's countdown."""
+    base_url, _schedule = live_server
+    in_synth = threading.Event()
+    release_synth = threading.Event()
+    in_play = threading.Event()
+    release_play = threading.Event()
+
+    def slow_chunks_for(_item: Announcement) -> list[PcmChunk]:
+        in_synth.set()
+        _ = release_synth.wait(10)
+        return [PcmChunk(pcm_int16=b"\x00\x00", sample_rate=22050)]
+
+    def blocking_play(_chunks: Iterable[PcmChunk]) -> None:
+        in_play.set()
+        _ = release_play.wait(10)
+
+    monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", slow_chunks_for)
+    monkeypatch.setattr("app.scheduler_fire.play_chunks", blocking_play)
+
+    from app.scheduler import run_scheduled_fire
+    from app.slots import zone_for
+    from app.store import get_store
+
+    _login(page, base_url)
+    zone = zone_for(get_store().document().settings.timezone)
+    noon = datetime.now(zone).replace(hour=12, minute=0, second=0, microsecond=0)
+    slot_key = noon.strftime("%Y-%m-%dT%H:%M")
+    results: list[str] = []
+
+    def fire() -> None:
+        results.append(run_scheduled_fire(slot_key))
+
+    worker = threading.Thread(target=fire, daemon=True)
+    worker.start()
+    try:
+        assert in_synth.wait(5)
+        expect(page.locator("#next-run-status")).to_have_text("Starting", timeout=5_000)
+        expect(page.locator("#next-run-countdown")).to_have_text("Now")
+        release_synth.set()
+        assert in_play.wait(5)
+        expect(page.locator("#next-run-status")).to_have_text("Running", timeout=5_000)
+    finally:
+        release_synth.set()
+        release_play.set()
+        worker.join(10)
+    assert results == ["transmitted"]

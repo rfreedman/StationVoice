@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal, NotRequired, TypedDict
 
 ManualTriggerPhase = Literal["clear_window", "channel_busy", "in_progress", "retry_pending"]
-RunningPhase = Literal["playing", "channel_busy", "clear_window"]
+RunningPhase = Literal["starting", "playing", "channel_busy", "clear_window"]
 
 
 class RunningTransmission(TypedDict):

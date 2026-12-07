@@ -1058,6 +1058,19 @@ function renderUpcoming() {
     if (kicker) kicker.textContent = "Next run";
     fillUpcomingIdentity(upcoming);
     const runPhase = upcoming.phase || "playing";
+    if (runPhase === "starting") {
+      statusEl.textContent = "Starting";
+      statusEl.classList.add("is-running");
+      statusEl.classList.remove("is-deferred", "is-clear-hold");
+      whenEl.textContent = upcoming.piece_label
+        ? segmentDisplayName(upcoming.piece_label)
+        : upcoming.at
+          ? formatWhen(upcoming.at)
+          : "—";
+      countEl.textContent = "Now";
+      setUpcomingNote(upcoming.note || "");
+      return;
+    }
     if (runPhase === "channel_busy") {
       statusEl.textContent = "Paused · channel busy";
       statusEl.classList.add("is-deferred");

@@ -39,6 +39,7 @@ finish_manual_trigger = _scheduler_fire._finish_manual_trigger  # pyright: ignor
 notify_home_live = _scheduler_fire._notify_home_live  # pyright: ignore[reportPrivateUsage]
 playback_lock = _scheduler_fire._playback_lock  # pyright: ignore[reportPrivateUsage]
 set_running = _scheduler_fire._set_running  # pyright: ignore[reportPrivateUsage]
+set_running_starting = _scheduler_fire._set_running_starting  # pyright: ignore[reportPrivateUsage]
 set_running_wait = _scheduler_fire._set_running_wait  # pyright: ignore[reportPrivateUsage]
 
 

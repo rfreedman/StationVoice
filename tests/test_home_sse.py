@@ -148,6 +148,23 @@ def test_build_home_live_status_reflects_running(store: AnnouncementStore) -> No
         clear_running()
 
 
+def test_build_home_live_status_reflects_starting_phase(store: AnnouncementStore) -> None:
+    from app.scheduler import set_running_starting
+
+    announcement, schedule = seed_baseline(store)
+    try:
+        set_running_starting(announcement, schedule.id)
+        live = build_home_live_status()
+        upcoming = live["upcoming"]
+        assert upcoming is not None
+        assert upcoming["status"] == "running"
+        assert upcoming["phase"] == "starting"
+        assert upcoming["schedule_id"] == schedule.id
+        assert live["newsline_playing"] is False
+    finally:
+        clear_running()
+
+
 def test_build_home_live_status_reflects_running_wait_phase(store: AnnouncementStore) -> None:
     from app.scheduler import set_running_wait
 

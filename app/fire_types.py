@@ -103,6 +103,7 @@ class FireDeps:
     dra_clear_poll_seconds: float = DRA_CLEAR_POLL_SECONDS
     dra_final_check_seconds: float = DRA_FINAL_CHECK_SECONDS
     set_running: SetRunningFn | None = None
+    set_running_starting: SetRunningFn | None = None
     clear_running: Callable[[], None] | None = None
     set_running_wait: SetRunningWaitFn | None = None
     update_schedule: bool = True
