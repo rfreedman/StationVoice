@@ -13,8 +13,8 @@ from typing import Protocol, cast, runtime_checkable
 
 from app.audio import PcmChunk
 from app import config as app_config
+from app import playback
 from app.config import DRA_COS_LINE, DRA_USB_CHANNEL, radio_backend
-from app.playback import play_chunks
 from app.radio_errors import (
     ChannelBusyError as ChannelBusyError,
     TransmitAbortError as TransmitAbortError,
@@ -216,7 +216,7 @@ def transmit(
 ) -> None:
     import time
 
-    play = play_fn or play_chunks
+    play = play_fn or playback.play_chunks
     sleep = sleep_fn or time.sleep
     lead = app_config.PTT_LEAD_SECONDS if lead_seconds is None else lead_seconds
     usb = as_usb_transmit(radio)

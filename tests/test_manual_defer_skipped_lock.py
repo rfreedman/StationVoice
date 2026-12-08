@@ -30,7 +30,7 @@ def test_manual_trigger_reschedules_whenplayback_lock_held(radio: StubRadio, sto
         "app.scheduler_fire.chunks_for_announcement",
         chunks_for,
     )
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
 
     _announcement, schedule = seed_baseline(store)
     radio.busy = False

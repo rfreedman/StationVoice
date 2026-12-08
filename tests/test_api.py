@@ -343,7 +343,7 @@ def test_trigger_now_plays_without_changing_last_or_next(client: TestClient, sto
 
     monkeypatch.setattr("app.scheduler_fire.time.sleep", fake_sleep)
     monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", fake_chunks)
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", fake_play)
+    monkeypatch.setattr("app.playback.play_chunks", fake_play)
     _announcement, schedule = seed_baseline(store)
     before = json_dict(client.get("/api/schedules"))
     assert before["trigger_now_enabled"] is True

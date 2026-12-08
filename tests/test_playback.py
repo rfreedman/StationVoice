@@ -3,11 +3,30 @@ from __future__ import annotations
 import sys
 import types
 from collections.abc import Iterator
+from pathlib import Path
 
 import numpy as np
 
 from app.audio import PcmChunk, silence_chunk
 from app.playback import play_chunks
+
+
+def test_app_code_uses_runtime_playback_lookup() -> None:
+    """app/ must not capture ``play_chunks`` at import time.
+
+    Consumers that do ``from app.playback import play_chunks`` keep a local
+    binding that the autouse ``mock_playback`` fixture in conftest.py cannot
+    reach, so playback would hit real audio hardware. app/ code must look up
+    ``app.playback.play_chunks`` at call time instead. This file's own direct
+    import is fine — it tests the real implementation against a fake sounddevice.
+    """
+    app_dir = Path(__file__).resolve().parent.parent / "app"
+    offenders = [
+        str(path)
+        for path in app_dir.rglob("*.py")
+        if "from app.playback import" in path.read_text()
+    ]
+    assert offenders == []
 
 
 import pytest

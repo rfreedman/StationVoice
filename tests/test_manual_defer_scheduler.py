@@ -41,7 +41,7 @@ def test_manual_busy_defers_then_transmits_via_scheduler(radio: StubRadio, store
         "app.scheduler_fire.chunks_for_announcement",
         chunks_for,
     )
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
 
     announcement, schedule = seed_baseline(store)
     _ = store.save_announcement(

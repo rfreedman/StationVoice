@@ -5,8 +5,8 @@ import getpass
 import sys
 from typing import Literal, Protocol, cast
 
+from app import playback
 from app.config import DEFAULT_SENTENCE_PAUSE, DEFAULT_SPEED, HOST, PORT
-from app.playback import play_chunks
 from app.registry import get_registry
 from app.tts.base import VoiceError
 from app.users import Role
@@ -134,7 +134,7 @@ def _cmd_speak(args: SpeakArgs) -> int:
         print(exc, file=sys.stderr)
         return 2
     print(voice_id, file=sys.stderr)
-    play_chunks(chunks)
+    playback.play_chunks(chunks)
     return 0
 
 

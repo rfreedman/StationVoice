@@ -146,6 +146,21 @@ def headless_portaudio_on_ci(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sounddevice.query_devices", _fake_sounddevice_query_devices)
 
 
+@pytest.fixture(autouse=True)
+def mock_playback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No-op ``play_chunks`` so tests run without audio hardware.
+
+    app/ code calls ``app.playback.play_chunks`` via module-attribute lookup at
+    call time, so patching the single definition covers every consumer. Do not
+    introduce ``from app.playback import play_chunks`` in app/ — guarded by
+    ``test_playback.py::test_app_code_uses_runtime_playback_lookup``.
+    """
+    def _no_play(_chunks: object) -> None:
+        return None
+
+    monkeypatch.setattr("app.playback.play_chunks", _no_play)
+
+
 @pytest.fixture
 def stub_dra_playback_dependencies(monkeypatch: pytest.MonkeyPatch) -> None:
     """Standard mocks for ``play_pcm_chunks_to_dra_devices`` on Linux/CI."""

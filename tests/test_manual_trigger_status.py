@@ -112,7 +112,7 @@ def test_schedules_poll_reports_running_during_immediate_manual_transmit(client:
         on_air.set()
         _ = release.wait(5)
 
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
     _announcement, schedule = seed_baseline(store)
     result: dict[str, str] = {}
 
@@ -218,7 +218,7 @@ def test_schedules_poll_reports_starting_during_scheduled_fire_gap(
 
     monkeypatch.setattr("app.scheduler_fire.time.sleep", no_sleep)
     monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", slow_chunks_for)
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
     monkeypatch.setattr("app.scheduler_fire.sync_jobs", lambda: None)
 
     announcement, schedule = seed_baseline(store)
@@ -273,7 +273,7 @@ def test_manual_trigger_synthesis_gap_keeps_pending_row_not_running(
     def play(_chunks: Iterable[PcmChunk]) -> None:
         _ = list(_chunks)
 
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
 
     _announcement, schedule = seed_baseline(store)
     result: dict[str, str] = {}

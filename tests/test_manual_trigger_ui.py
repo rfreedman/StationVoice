@@ -69,7 +69,7 @@ def live_server(page: Page, store: AnnouncementStore, admin_user: User, radio: S
     def play(_chunks: Iterable[PcmChunk]) -> None:
         _ = release.wait(30)
 
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", play)
+    monkeypatch.setattr("app.playback.play_chunks", play)
     _announcement, schedule = seed_baseline(store)
 
     port = _free_port()
@@ -176,7 +176,7 @@ def test_scheduled_fire_shows_starting_before_running(
         _ = release_play.wait(10)
 
     monkeypatch.setattr("app.scheduler_fire.chunks_for_announcement", slow_chunks_for)
-    monkeypatch.setattr("app.scheduler_fire.play_chunks", blocking_play)
+    monkeypatch.setattr("app.playback.play_chunks", blocking_play)
 
     from app.scheduler import run_scheduled_fire
     from app.slots import zone_for

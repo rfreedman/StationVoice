@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app import config as app_config
+from app import playback
 from app.config import (
     DEFAULT_BUSY_GIVE_UP_SECONDS,
     DRA_CLEAR_SECONDS,
@@ -36,7 +37,6 @@ from app.manual_trigger_state import (
 from app.manual_trigger_types import RunningPhase, RunningTransmission
 from app.models import Announcement, Schedule
 from app.pcm_cache import chunks_for_announcement
-from app.playback import play_chunks
 from app.radio import get_radio
 from app.schedule_logic import resolve_slot
 from app.scheduler_instance import (
@@ -270,7 +270,7 @@ def run_scheduled_fire(
     deps = FireDeps(
         now=datetime.now(zone),
         radio=get_radio(),
-        play_fn=play_chunks,
+        play_fn=playback.play_chunks,
         sleep_fn=time.sleep,
         schedule_defer=defer,
         playback_lock=_playback_lock,
@@ -434,7 +434,7 @@ def _run_manual_trigger_body(
     deps = FireDeps(
         now=now,
         radio=get_radio(),
-        play_fn=play_chunks,
+        play_fn=playback.play_chunks,
         sleep_fn=time.sleep,
         schedule_defer=defer,
         playback_lock=_playback_lock,
