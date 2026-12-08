@@ -373,7 +373,17 @@ def test_today_clock_highlights_the_next_transmission_slot() -> None:
 def test_running_now_shows_elapsed_clock() -> None:
     source = APP_JS.read_text(encoding="utf-8")
     assert "function elapsedSecondsSince(iso)" in source
-    assert 'played == null ? "Now" : `${formatSegmentElapsed(played)}`' in source
+    assert 'played == null ? "Now" : libraryProgressLabel(played, upcoming.play_seconds)' in source
+
+
+def test_next_run_running_shows_elapsed_and_total() -> None:
+    source = APP_JS.read_text(encoding="utf-8")
+    upcoming_source = source.split("function renderUpcoming()", 1)[1].split("\nfunction ", 1)[0]
+    # The running branch should use libraryProgressLabel for elapsed/total display
+    running_branch = upcoming_source.split('statusEl.textContent = "Running"', 1)[1].split(
+        'setUpcomingNote(upcoming.note || "");', 1
+    )[0]
+    assert "libraryProgressLabel(played, upcoming.play_seconds)" in running_branch
 
 
 def test_newsline_status_shows_segment_name_and_elapsed_clock() -> None:

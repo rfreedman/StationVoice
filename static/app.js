@@ -86,6 +86,7 @@ const PTT_TONE_SECONDS = 0.2;
  * @property {string} [error]
  * @property {string} [step]
  * @property {number} [elapsed_seconds]
+ * @property {number|null} [play_seconds]
  */
 
 /**
@@ -1107,7 +1108,7 @@ function renderUpcoming() {
     statusEl.classList.remove("is-deferred", "is-clear-hold");
     const played = elapsedSecondsSince(upcoming.at);
     countEl.textContent =
-      played == null ? "Now" : `${formatSegmentElapsed(played)}`;
+      played == null ? "Now" : libraryProgressLabel(played, upcoming.play_seconds);
     if (upcoming.story_index != null && upcoming.story_total != null) {
       setUpcomingNote(`news item ${upcoming.story_index} of ${upcoming.story_total}`);
     } else {

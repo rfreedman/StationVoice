@@ -16,6 +16,7 @@ class RunningTransmission(TypedDict):
     phase: NotRequired[RunningPhase]
     clear_seconds: NotRequired[float]
     clear_remaining_seconds: NotRequired[float | None]
+    play_seconds: NotRequired[float | None]
     piece_label: NotRequired[str | None]
     story_index: NotRequired[int | None]
     story_total: NotRequired[int | None]
@@ -62,6 +63,7 @@ class UpcomingRunning(TypedDict):
     phase: RunningPhase
     clear_seconds: float
     clear_remaining_seconds: float | None
+    play_seconds: float | None
     piece_label: str | None
     story_index: int | None
     story_total: int | None

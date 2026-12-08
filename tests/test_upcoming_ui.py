@@ -23,3 +23,14 @@ def test_render_upcoming_shows_starting_phase_for_scheduled_fires() -> None:
         'runPhase === "channel_busy"', 1
     )[0]
     assert "formatSegmentElapsed" not in starting_branch
+
+
+def test_render_upcoming_running_shows_elapsed_and_total() -> None:
+    source = _render_upcoming_source()
+    # The running branch (past "clear_window" phase) should use libraryProgressLabel
+    # so that TTS/audio announcements display elapsed/total while Newsline shows elapsed-only.
+    assert "libraryProgressLabel" in source
+    running_branch = source.split('statusEl.textContent = "Running"', 1)[1].split(
+        'setUpcomingNote(upcoming.note || "");', 1
+    )[0]
+    assert "libraryProgressLabel(played, upcoming.play_seconds)" in running_branch
