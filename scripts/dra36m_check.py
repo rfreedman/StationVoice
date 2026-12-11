@@ -454,6 +454,188 @@ def cos_line_busy(
     return _app_cos_line_busy(raw, line=line, active_low=active_low)
 
 
+def _build_tone_waveform(duration: float, freq: float, level: float, sr: int):
+    """Generate a sine-tone mono float32 waveform and return (mono, peak)."""
+    import numpy as np
+
+    t = np.linspace(0, duration, int(sr * duration), endpoint=False)
+    mono = (level * np.sin(2 * np.pi * freq * t)).astype(np.float32)
+    return mono, float(np.max(np.abs(mono)))
+
+
+def _run_tone(idx: int, args, *, label: str | None = None, extra_info: str = "") -> int:
+    """Generate and play a test tone on a DRA device (shared by cmd_tone + cmd_select).
+
+    Returns 0 on success.
+    """
+    from app.config import dra_linux_playback_backend
+    from app.dra_playback import play_mono_f32_to_dra_device
+
+    sr = dra_device_samplerate(idx)
+    mono, peak = _build_tone_waveform(args.seconds, args.frequency, args.level, sr)
+
+    label_prefix = f"{label}: " if label else ""
+    print(
+        f"Tone on {label_prefix}{args.frequency} Hz, device {idx}, "
+        f"channel={args.channel}, peak={peak:.4f}, rate={sr} Hz, "
+        f"linux_playback={dra_linux_playback_backend()!r}"
+        + (f", {extra_info}" if extra_info else ""),
+        flush=True,
+    )
+
+    started = time.monotonic()
+    try:
+        play_mono_f32_to_dra_device(mono, device_index=idx, channel=args.channel, samplerate=sr)
+    except Exception as exc:
+        print(f"Playback failed: {exc}", flush=True)
+        raise
+    elapsed = time.monotonic() - started
+    print(f"Playback finished in {elapsed:.2f}s (expected ~{args.seconds:.2f}s).", flush=True)
+    if elapsed < args.seconds * 0.4:
+        print(
+            "WARNING: playback returned much faster than the tone length \u2014 "
+            "audio may not have been sent to the DRA.",
+            flush=True,
+        )
+    print("Done.", flush=True)
+    return 0
+
+
+def _run_smoke(idx: int, args, dev, *, label: str | None = None, extra_info: str = "") -> int:
+    """Smoke test: lead silence, PTT + tone, unkey, read HID (shared by cmd_smoke + cmd_select).
+
+    Returns 0 on success.
+    """
+    import numpy as np
+
+    from app.dra_playback import play_mono_f32_to_dra_device
+
+    sr = dra_device_samplerate(idx)
+    mono, peak = _build_tone_waveform(args.seconds, args.frequency, args.level, sr)
+    lead_frames = np.zeros(int(max(0.0, args.lead) * sr), dtype=np.float32)
+
+    label_prefix = f"{label}: " if label else ""
+    print(
+        f"Smoke on {label_prefix}PortAudio[{idx}]; "
+        f"USB lead {args.lead}s (PTT off), then PTT + tone "
+        f"(channel={args.channel}, peak={peak:.4f}). Low power / dummy load."
+        + (f" {extra_info}" if extra_info else ""),
+        flush=True,
+    )
+
+    if args.lead > 0 and lead_frames.size:
+        play_mono_f32_to_dra_device(
+            lead_frames, device_index=idx, channel=args.channel, samplerate=sr
+        )
+    set_gpio3_ptt(dev, True)
+    try:
+        play_mono_f32_to_dra_device(mono, device_index=idx, channel=args.channel, samplerate=sr)
+    finally:
+        set_gpio3_ptt(dev, False)
+    raw = read_hid_input(dev)
+    print(f"Post-TX input report: {raw.hex() if raw else '(none)'}")
+    print("Done.")
+    return 0
+
+
+def _prompt_select_pair(pairs: list[DraBenchPair]) -> DraBenchPair:
+    """Prompt the user to pick one DRA from a list of paired devices."""
+    print(f"\nFound {len(pairs)} paired DRA device(s):")
+    for i, pair in enumerate(pairs, start=1):
+        print(
+            f"  [{i}] {pair.label}: "
+            f"HID {pair.hid_path_hex} \u2192 PortAudio[{pair.audio_index}]"
+        )
+    while True:
+        try:
+            raw = input(f"\nSelect device (1\u2013{len(pairs)})> ").strip()
+            idx = int(raw)
+            if 1 <= idx <= len(pairs):
+                return pairs[idx - 1]
+            print(f"Enter a number between 1 and {len(pairs)}.")
+        except ValueError:
+            print("Invalid input \u2014 enter a number.")
+        except EOFError:
+            raise SystemExit("select requires an interactive terminal (stdin not a TTY)") from None
+
+
+def cmd_select(args) -> int:
+    """List paired DRAs, let user pick one, then run tone/smoke/voice on it."""
+    hid = _ensure_hid()
+
+    try:
+        pairs = resolve_bench_dra_pairs(hid, min_pairs=1)
+    except BenchPairingError as exc:
+        raise SystemExit(str(exc)) from exc
+
+    # Let user pick.
+    pair = _prompt_select_pair(pairs)
+    print(f"\nSelected: {pair.label} (HID {pair.hid_path_hex}, "
+          f"PortAudio[{pair.audio_index}])")
+
+    # Open HID for this device.
+    hid_path = pair.hid_entry.get("path")
+    if not hid_path:
+        raise SystemExit(f"{pair.label}: HID path missing")
+    dev = _open_cm119_hid_at(hid, hid_path)
+    try:
+        operation = args.operation
+        if operation == "tone":
+            return _run_select_tone(pair, args, dev)
+        if operation == "smoke":
+            return _run_select_smoke(pair, args, dev)
+        if operation == "voice":
+            return _run_select_voice(pair, args, dev)
+        # Should not reach here.
+        raise SystemExit(f"Unknown operation: {operation}")
+    finally:
+        try:
+            dev.close()
+        except (OSError, ValueError):
+            pass
+
+
+def _run_select_tone(pair: DraBenchPair, args, dev) -> int:
+    """Delegate to shared _run_tone for the selected device."""
+    return _run_tone(pair.audio_index, args, label=pair.label)
+
+
+def _run_select_smoke(pair: DraBenchPair, args, dev) -> int:
+    """Delegate to shared _run_smoke for the selected device."""
+    return _run_smoke(pair.audio_index, args, dev, label=pair.label)
+
+
+def _run_select_voice(pair: DraBenchPair, args, dev) -> int:
+    from app.registry import get_registry
+
+    idx = pair.audio_index
+    text = _voice_text_from_args(args.text)
+    if not text:
+        text = "This is a test announcement."
+
+    print(f"Synthesizing Piper voice\u2026 ({len(text)} chars)")
+    registry = get_registry()
+    voice_id, piper_rate, chunks = registry.synthesize(text, voice=args.voice)
+    print(
+        f"Voice on {pair.label}: PTT + Piper ({voice_id}, {piper_rate} Hz USB) "
+        f"on device {idx}, channel={args.channel}, lead={args.lead}s silence on air "
+        "before speech, unkey after.",
+        flush=True,
+    )
+    _transmit_voice_on_dra(
+        dev,
+        device_idx=idx,
+        channel=args.channel,
+        lead=args.lead,
+        chunks=chunks,
+        piper_rate=piper_rate,
+    )
+    raw = read_hid_input(dev)
+    print(f"Post-TX input report: {raw.hex() if raw else '(none)'}")
+    print("Done.")
+    return 0
+
+
 def cmd_probe(_args) -> int:
     hid = _ensure_hid()
     idx, audio = find_dra_audio_device()
@@ -807,47 +989,12 @@ def cmd_ptt(args) -> int:
 
 
 def cmd_tone(args) -> int:
-    import numpy as np
-
     idx, audio = find_dra_audio_device()
     if idx is None:
         raise SystemExit("DRA audio device not found")
-    from app.dra_playback import play_mono_f32_to_dra_device
-    from app.dra_portaudio import dra_device_samplerate
-
-    sr = dra_device_samplerate(idx)
     pa_sr = int(audio["default_samplerate"])
-    duration = args.seconds
-    freq = args.frequency
-    t = np.linspace(0, duration, int(sr * duration), endpoint=False)
-    mono = (args.level * np.sin(2 * np.pi * freq * t)).astype(np.float32)
-    peak = float(np.max(np.abs(mono)))
-    from app.config import dra_linux_playback_backend
-
-    print(
-        f"Playing {freq} Hz on device {idx} ({audio['name']}), "
-        f"channel={args.channel}, peak={peak:.4f}, rate={sr} Hz "
-        f"(PortAudio default {pa_sr} Hz), "
-        f"linux_playback={dra_linux_playback_backend()!r}",
-        flush=True,
-    )
-
-    started = time.monotonic()
-    try:
-        play_mono_f32_to_dra_device(mono, device_index=idx, channel=args.channel, samplerate=sr)
-    except Exception as exc:
-        print(f"Playback failed: {exc}", flush=True)
-        raise
-    elapsed = time.monotonic() - started
-    print(f"Playback finished in {elapsed:.2f}s (expected ~{duration:.2f}s).", flush=True)
-    if elapsed < duration * 0.4:
-        print(
-            "WARNING: playback returned much faster than the tone length — "
-            "audio may not have been sent to the DRA.",
-            flush=True,
-        )
-    print("Done.", flush=True)
-    return 0
+    extra_info = f"{audio['name']}, PortAudio default {pa_sr} Hz"
+    return _run_tone(idx, args, label=None, extra_info=extra_info)
 
 
 def cmd_alsa_sine(args) -> int:
@@ -883,47 +1030,20 @@ def cmd_alsa_sine(args) -> int:
 
 
 def cmd_smoke(args) -> int:
-    import numpy as np
-
     hid = _ensure_hid()
     idx, audio = find_dra_audio_device()
     if idx is None:
         raise SystemExit("DRA audio device not found")
     dev = _open_cm119_hid(hid)
-    lead = args.lead
-    from app.dra_portaudio import dra_device_samplerate
-
-    sr = dra_device_samplerate(idx)
-    duration = args.seconds
-    freq = args.frequency
-    t = np.linspace(0, duration, int(sr * duration), endpoint=False)
-    mono = (args.level * np.sin(2 * np.pi * freq * t)).astype(np.float32)
-    lead_frames = np.zeros(int(max(0.0, lead) * sr), dtype=np.float32)
-    program = np.concatenate([lead_frames, mono])
-    peak = float(np.max(np.abs(program)))
-
-    print(
-        f"Smoke test: PortAudio[{idx}] {audio['name']}; "
-        f"USB lead {lead}s (PTT off), then PTT + tone (channel={args.channel}, peak={peak:.4f}). "
-        "Low power / dummy load.",
-        flush=True,
-    )
-    from app.dra_playback import play_mono_f32_to_dra_device
-
-    if lead > 0 and lead_frames.size:
-        play_mono_f32_to_dra_device(
-            lead_frames, device_index=idx, channel=args.channel, samplerate=sr
-        )
-    set_gpio3_ptt(dev, True)
+    pa_sr = int(audio["default_samplerate"])
+    extra_info = f"{audio['name']}, PortAudio default {pa_sr} Hz"
     try:
-        play_mono_f32_to_dra_device(mono, device_index=idx, channel=args.channel, samplerate=sr)
+        return _run_smoke(idx, args, dev, label=None, extra_info=extra_info)
     finally:
-        set_gpio3_ptt(dev, False)
-    raw = read_hid_input(dev)
-    print(f"Post-TX input report: {raw.hex() if raw else '(none)'}")
-    dev.close()
-    print("Done.")
-    return 0
+        try:
+            dev.close()
+        except (OSError, ValueError):
+            pass
 
 
 def _pcm_chunks_sample_rate(chunks) -> int | None:
@@ -1775,6 +1895,29 @@ def main() -> int:
     p_retest.add_argument("--active-high", action="store_true")
     add_channel_argument(p_retest)
     p_retest.set_defaults(func=cmd_retest)
+
+    p_select = sub.add_parser(
+        "select",
+        help="List paired DRAs, pick one, then run tone/smoke/voice on it",
+    )
+    p_select.add_argument(
+        "operation",
+        choices=("tone", "smoke", "voice"),
+        help="Operation to run on the selected device",
+    )
+    p_select.add_argument("--seconds", type=float, default=4.0, help="Tone duration (shared by tone and smoke)")
+    p_select.add_argument("--frequency", type=float, default=800.0, help="Tone frequency in Hz")
+    p_select.add_argument("--level", type=float, default=0.3, help="Tone amplitude")
+    p_select.add_argument(
+        "--lead",
+        type=float,
+        default=0.4,
+        help="Seconds of silence after PTT before tone/speech (default: 0.4)",
+    )
+    p_select.add_argument("text", nargs="*", help="Text to synthesize (voice operation)")
+    p_select.add_argument("-v", "--voice", help="Piper voice id or alias")
+    add_channel_argument(p_select)
+    p_select.set_defaults(func=cmd_select)
 
     p_monitor = sub.add_parser(
         "monitor",

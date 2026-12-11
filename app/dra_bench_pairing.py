@@ -59,14 +59,19 @@ def resolve_bench_dra_pairs(hid: HidModule, *, min_pairs: int = 2) -> list[DraBe
     if n_hid != n_audio:
         raise BenchPairingError(
             f"DRA HID count ({n_hid}) != PortAudio DRA device count ({n_audio}). "
-            + "Two radios need two of each (run aplay -l, python scripts/dra36m_check.py probe-all). "
+            + f"Need {min_pairs} radio(s) with matching HID and audio "
+            + f"({min_pairs} CM119 adapter, {min_pairs} USB audio device). "
             + "Unset DRA_HID_PATH; check udev/plugdev and fixed USB ports."
         )
     if n_hid < min_pairs:
-        raise BenchPairingError(
-            f"Need at least {min_pairs} paired DRA(s); found {n_hid}. "
-            + "Plug both adapters into direct motherboard USB ports."
-        )
+        if min_pairs == 1:
+            msg = f"Need at least {min_pairs} paired DRA; found {n_hid}."
+        else:
+            msg = (
+                f"Need at least {min_pairs} paired DRA(s); found {n_hid}. "
+                + "Plug both adapters into direct motherboard USB ports."
+            )
+        raise BenchPairingError(msg)
 
     pairs: list[DraBenchPair] = []
     for i, (entry, index) in enumerate(zip(entries, audio_indices, strict=True)):
