@@ -7,6 +7,7 @@ __pycache__/
 .mypy_cache/
 voices/
 data/
+temp/
 .env
 .env.secrets
 .env.r2
