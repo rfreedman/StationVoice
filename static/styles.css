@@ -1057,6 +1057,10 @@ a.small {
   min-width: 12.5rem;
 }
 
+#clock-date::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+
 .library-filter,
 .list-filter {
   display: flex;
