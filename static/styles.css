@@ -731,8 +731,7 @@ button:disabled {
 .boot-spinner {
   width: 2rem;
   height: 2rem;
-  margin: 1.25rem auto 0;
-  border: 2px solid var(--line);
+  border: 2px solid var(--muted);
   border-top-color: var(--copper);
   border-radius: 50%;
   animation: boot-spin 0.75s linear infinite;
@@ -1235,6 +1234,12 @@ a.small {
 
 .clock-cell.source-none {
   opacity: 0.55;
+}
+
+#clock-grid.clock-loading {
+  display: flex;
+  justify-content: center;
+  padding: 2rem 0;
 }
 
 .clock-cell.clock-upcoming {

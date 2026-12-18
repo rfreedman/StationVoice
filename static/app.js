@@ -232,6 +232,10 @@ let settings = {
   baseline_randomize: false,
 };
 let triggerNowEnabled = false;
+/** @type {string|null} Hash of the last rendered clock data (null = never rendered). */
+let previousClockKey = null;
+/** @type {string|null} Hash of the last rendered schedules data (null = never rendered). */
+let previousSchedulesKey = null;
 let triggerNowBusy = false;
 let pendingManualTriggers = [];
 let editingAnnouncementId = null;
@@ -1564,6 +1568,32 @@ function fillScheduleForm(schedule) {
   syncKindFields();
 }
 
+/**
+ * Generate a simple hash key from clock data for change detection.
+ * Compares slot, label, source, warning, and schedule_id of each row.
+ * @param {Array.<ClockCell>|null|undefined} clock
+ * @returns {string}
+ */
+function clockDataKey(clock) {
+  if (!clock || !Array.isArray(clock)) return "";
+  return clock
+    .map((row) => `${row.slot}|${row.label}|${row.source}|${row.warning}|${row.schedule_id}`)
+    .join(";");
+}
+
+/**
+ * Generate a simple hash key from schedules data for change detection.
+ * Compares id, kind, and label of each row.
+ * @param {Array.<ScheduleRow>|null|undefined} data
+ * @returns {string}
+ */
+function schedulesKey(data) {
+  if (!data || !Array.isArray(data)) return "";
+  return data
+    .map((row) => `${row.id}|${row.kind}|${row.label}`)
+    .join(";");
+}
+
 /** @param {Array.<ClockCell>|null|undefined} clock */
 function renderClock(clock) {
   const grid = document.getElementById("clock-grid");
@@ -2488,6 +2518,7 @@ async function refreshHome({ background = false } = {}) {
   if (homeBusy) return;
   homeBusy = true;
   try {
+    const grid = document.getElementById("clock-grid");
     const dateField = document.getElementById("clock-date");
     const dateQuery = dateField.value ? `?clock_date=${dateField.value}` : "";
     const opts = background ? { headers: BACKGROUND_HEADERS } : {};
@@ -2498,6 +2529,31 @@ async function refreshHome({ background = false } = {}) {
     if (!schedRes.ok) throw new Error("Could not load schedules");
     const payload = await schedRes.json();
     const library = libRes.ok ? await libRes.json() : { announcements: [] };
+    const newClockKey = clockDataKey(payload.clock);
+    const newSchedulesKey = schedulesKey(payload.schedules);
+    const clockChanged = newClockKey !== previousClockKey;
+    const schedulesChanged = newSchedulesKey !== previousSchedulesKey;
+    if (clockChanged) previousClockKey = newClockKey;
+    if (schedulesChanged) previousSchedulesKey = newSchedulesKey;
+    if (!clockChanged && !schedulesChanged) {
+      // Nothing changed — skip DOM updates to avoid flicker.
+      return;
+    }
+    // Show spinner and clear grid only when clock data changed.
+    if (clockChanged && grid) {
+      grid.classList.add("clock-loading");
+      let spinner = document.getElementById("clock-spinner");
+      if (!spinner) {
+        spinner = document.createElement("div");
+        spinner.id = "clock-spinner";
+        spinner.className = "boot-spinner";
+        grid.appendChild(spinner);
+      }
+      grid.innerHTML = "";
+      grid.appendChild(spinner);
+    }
+    const spinnerEl = document.getElementById("clock-spinner");
+    if (clockChanged && spinnerEl) spinnerEl.removeAttribute("hidden");
     announcements = library.announcements || [];
     schedules = payload.schedules || [];
     settings = payload.settings || settings;
@@ -2510,9 +2566,15 @@ async function refreshHome({ background = false } = {}) {
     warn.textContent = notes.join(" ");
     if (payload.clock_date && !dateField.value) dateField.value = payload.clock_date;
     updateClockWeekday(dateField.value || payload.clock_date);
-    renderClock(payload.clock || []);
-    renderSchedules(filteredSchedules(schedules));
-    renderLibrary(filteredLibraryAnnouncements());
+    if (clockChanged) {
+      renderClock(payload.clock || []);
+      if (grid) grid.classList.remove("clock-loading");
+      if (spinnerEl) spinnerEl.setAttribute("hidden", "");
+    }
+    if (schedulesChanged) {
+      renderSchedules(filteredSchedules(schedules));
+      renderLibrary(filteredLibraryAnnouncements());
+    }
     document.getElementById("baseline-randomize").checked = Boolean(settings.baseline_randomize);
     const scheduleEl = document.getElementById("newsline-schedule");
     if (scheduleEl) scheduleEl.textContent = newslineScheduleText(settings);
@@ -5050,6 +5112,7 @@ document.getElementById("user-save").addEventListener("click", () => {
 });
 document.getElementById("user-cancel").addEventListener("click", resetUserForm);
 document.getElementById("clock-date").addEventListener("change", () => {
+  console.log("[clock-date] change event fired");
   refreshHome().catch(() => {});
 });
 document.getElementById("clock-today").addEventListener("click", () => {
