@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from app.newsline.engine.split import SplitError
+
+__all__ = ["SplitError", "split_report"]
+
 log = logging.getLogger("app.newsline")
-
-
-class SplitError(RuntimeError):
-    pass
 
 
 def split_report(

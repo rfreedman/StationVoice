@@ -14,6 +14,10 @@ from app.newsline.engine.models import (
 )
 from app.newsline.engine.transcript import break_follows_segment
 
+
+class SplitError(RuntimeError):
+    """Raised when the split pipeline cannot produce story slices."""
+
 _INTRO_BILLBOARD_SLUG = "intro_and_billboard"
 _INTRO_BILLBOARD_STORY_SLUG = "intro_billboard_first_story"
 # Default repeater timeout (seconds). Packs must finish 2s under this.
@@ -298,15 +302,12 @@ def _ffmpeg_slice(
     cmd.append(str(out_path))
     result = subprocess.run(cmd, check=False, capture_output=True, text=True)
     if result.returncode != 0:
-        from app.newsline.split_job import SplitError
-
         lines = [
             line.strip() for line in (result.stderr or "").splitlines() if line.strip()
         ]
         detail = "; ".join(lines[:5]) or f"exit status {result.returncode}"
         raise SplitError(
-            f"ffmpeg could not export {out_path.name} "
-            f"(exit {result.returncode}): {detail}"
+            f"ffmpeg could not export {out_path.name} (exit {result.returncode}): {detail}"
         )
 
 
