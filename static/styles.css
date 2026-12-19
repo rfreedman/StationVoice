@@ -1190,6 +1190,7 @@ a.small {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+  position: relative;
 }
 
 .clock-cell {
@@ -1236,10 +1237,19 @@ a.small {
   opacity: 0.55;
 }
 
-#clock-grid.clock-loading {
-  display: flex;
-  justify-content: center;
-  padding: 2rem 0;
+#clock-grid.clock-loading .clock-cell {
+  opacity: 0.3;
+  filter: grayscale(0.8);
+  pointer-events: none;
+  transition: opacity 0.15s, filter 0.15s;
+}
+
+#clock-grid.clock-loading #clock-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 10;
 }
 
 .clock-cell.clock-upcoming {

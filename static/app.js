@@ -1597,6 +1597,9 @@ function schedulesKey(data) {
 /** @param {Array.<ClockCell>|null|undefined} clock */
 function renderClock(clock) {
   const grid = document.getElementById("clock-grid");
+  // Preserve the spinner across replaceChildren().
+  const spinner = document.getElementById("clock-spinner");
+  if (spinner) grid.removeChild(spinner);
   grid.replaceChildren();
   for (const row of clock || []) {
     const cell = document.createElement("div");
@@ -1623,6 +1626,7 @@ function renderClock(clock) {
     }
     grid.append(cell);
   }
+  if (spinner) grid.appendChild(spinner);
   markUpcomingClockCell();
 }
 
@@ -2539,7 +2543,7 @@ async function refreshHome({ background = false } = {}) {
       // Nothing changed — skip DOM updates to avoid flicker.
       return;
     }
-    // Show spinner and clear grid only when clock data changed.
+    // Show spinner over existing grid content when clock data changed.
     if (clockChanged && grid) {
       grid.classList.add("clock-loading");
       let spinner = document.getElementById("clock-spinner");
@@ -2549,8 +2553,6 @@ async function refreshHome({ background = false } = {}) {
         spinner.className = "boot-spinner";
         grid.appendChild(spinner);
       }
-      grid.innerHTML = "";
-      grid.appendChild(spinner);
     }
     const spinnerEl = document.getElementById("clock-spinner");
     if (clockChanged && spinnerEl) spinnerEl.removeAttribute("hidden");
@@ -5112,7 +5114,7 @@ document.getElementById("user-save").addEventListener("click", () => {
 });
 document.getElementById("user-cancel").addEventListener("click", resetUserForm);
 document.getElementById("clock-date").addEventListener("change", () => {
-  console.log("[clock-date] change event fired");
+  // console.log("[clock-date] change event fired");
   refreshHome().catch(() => {});
 });
 document.getElementById("clock-today").addEventListener("click", () => {
