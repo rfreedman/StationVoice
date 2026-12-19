@@ -1597,9 +1597,6 @@ function schedulesKey(data) {
 /** @param {Array.<ClockCell>|null|undefined} clock */
 function renderClock(clock) {
   const grid = document.getElementById("clock-grid");
-  // Preserve the spinner across replaceChildren().
-  const spinner = document.getElementById("clock-spinner");
-  if (spinner) grid.removeChild(spinner);
   grid.replaceChildren();
   for (const row of clock || []) {
     const cell = document.createElement("div");
@@ -1626,7 +1623,6 @@ function renderClock(clock) {
     }
     grid.append(cell);
   }
-  if (spinner) grid.appendChild(spinner);
   markUpcomingClockCell();
 }
 
@@ -2521,10 +2517,31 @@ function applyHomeLiveStatus(payload) {
 async function refreshHome({ background = false } = {}) {
   if (homeBusy) return;
   homeBusy = true;
+  const grid = document.getElementById("clock-grid");
+  const dateField = document.getElementById("clock-date");
+  const todayBtn = document.getElementById("clock-today");
+  let spinnerEl = document.getElementById("clock-spinner");
   try {
-    const grid = document.getElementById("clock-grid");
-    const dateField = document.getElementById("clock-date");
     const dateQuery = dateField.value ? `?clock_date=${dateField.value}` : "";
+
+    // Show spinner BEFORE fetch for user-initiated requests so the
+    // browser has a chance to paint it during the network round-trip.
+    if (!background && grid) {
+      if (!spinnerEl) {
+        spinnerEl = document.createElement("span");
+        spinnerEl.id = "clock-spinner";
+        spinnerEl.className = "loader";
+        const toolbar = grid.parentElement?.querySelector(".toolbar");
+        if (toolbar) toolbar.appendChild(spinnerEl);
+      }
+      grid.classList.add("clock-loading");
+      if (spinnerEl) spinnerEl.removeAttribute("hidden");
+      // Disable the date controls while the request is in flight so a
+      // second date change cannot be started.
+      dateField.disabled = true;
+      if (todayBtn) todayBtn.disabled = true;
+    }
+
     const opts = background ? { headers: BACKGROUND_HEADERS } : {};
     const [schedRes, libRes] = await Promise.all([
       fetch(`/api/schedules${dateQuery}`, opts),
@@ -2540,22 +2557,11 @@ async function refreshHome({ background = false } = {}) {
     if (clockChanged) previousClockKey = newClockKey;
     if (schedulesChanged) previousSchedulesKey = newSchedulesKey;
     if (!clockChanged && !schedulesChanged) {
-      // Nothing changed — skip DOM updates to avoid flicker.
+      // Nothing changed — hide spinner and skip DOM updates.
+      if (grid) grid.classList.remove("clock-loading");
+      if (spinnerEl) spinnerEl.setAttribute("hidden", "");
       return;
     }
-    // Show spinner over existing grid content when clock data changed.
-    if (clockChanged && grid) {
-      grid.classList.add("clock-loading");
-      let spinner = document.getElementById("clock-spinner");
-      if (!spinner) {
-        spinner = document.createElement("div");
-        spinner.id = "clock-spinner";
-        spinner.className = "boot-spinner";
-        grid.appendChild(spinner);
-      }
-    }
-    const spinnerEl = document.getElementById("clock-spinner");
-    if (clockChanged && spinnerEl) spinnerEl.removeAttribute("hidden");
     announcements = library.announcements || [];
     schedules = payload.schedules || [];
     settings = payload.settings || settings;
@@ -2582,6 +2588,15 @@ async function refreshHome({ background = false } = {}) {
     if (scheduleEl) scheduleEl.textContent = newslineScheduleText(settings);
   } finally {
     homeBusy = false;
+    if (!background) {
+      // Restore the date controls on every exit path (including errors),
+      // and clear the spinner if an error or a schedules-only change
+      // skipped the inline cleanup above.
+      dateField.disabled = false;
+      if (todayBtn) todayBtn.disabled = false;
+      if (grid) grid.classList.remove("clock-loading");
+      if (spinnerEl) spinnerEl.setAttribute("hidden", "");
+    }
   }
 }
 

@@ -747,12 +747,56 @@ button:disabled {
   }
 }
 
+/* Symmetric five-point star spinner. The star is 5-fold rotationally
+   symmetric, so its mass center coincides with its rotation center and it
+   reads as centered at every angle while spinning. */
+.loader {
+  --color-1: #de3500;
+
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46px;
+  height: 46px;
+  /* Individual translate property is separate from (and composes with)
+     the animated transform, so centering holds while starRotate spins. */
+  translate: -50% -50%;
+  background: var(--color-1);
+  /* Classic 5-point star: outer radius 49% of the box, inner radius
+     outer * sin(18deg)/sin(54deg) ~= 0.382, points every 36 degrees.
+     Yields a ~45px star inside the 46px box (~46px toolbar). */
+  clip-path: polygon(
+    50% 1%,
+    61% 34.86%,
+    96.6% 34.86%,
+    67.8% 55.78%,
+    78.8% 89.64%,
+    50% 68.72%,
+    21.2% 89.64%,
+    32.2% 55.78%,
+    3.4% 34.86%,
+    39% 34.86%
+  );
+  z-index: 10;
+  pointer-events: none;
+  animation: 3s starRotate linear infinite;
+}
+@keyframes starRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(720deg);
+  }
+}
+
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
+  position: relative;
 }
 
 .lede.tight {
@@ -1242,14 +1286,6 @@ a.small {
   filter: grayscale(0.8);
   pointer-events: none;
   transition: opacity 0.15s, filter 0.15s;
-}
-
-#clock-grid.clock-loading #clock-spinner {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 10;
 }
 
 .clock-cell.clock-upcoming {
