@@ -2556,6 +2556,12 @@ async function refreshHome({ background = false } = {}) {
     const schedulesChanged = newSchedulesKey !== previousSchedulesKey;
     if (clockChanged) previousClockKey = newClockKey;
     if (schedulesChanged) previousSchedulesKey = newSchedulesKey;
+    // Newsline and live status must render on every refresh: phase changes
+    // (checking → downloading → awaiting_choice → splitting) happen without
+    // any clock/schedule change, and renderNewsline is what (re)starts the
+    // 1-second progress poll.
+    renderNewsline(payload.newsline || null);
+    applyHomeLiveStatus(payload);
     if (!clockChanged && !schedulesChanged) {
       // Nothing changed — hide spinner and skip DOM updates.
       if (grid) grid.classList.remove("clock-loading");
@@ -2566,8 +2572,6 @@ async function refreshHome({ background = false } = {}) {
     schedules = payload.schedules || [];
     settings = payload.settings || settings;
     triggerNowEnabled = Boolean(payload.trigger_now_enabled);
-    renderNewsline(payload.newsline || null);
-    applyHomeLiveStatus(payload);
     const warn = document.getElementById("home-warnings");
     const notes = payload.warnings || [];
     warn.classList.toggle("hidden", notes.length === 0);

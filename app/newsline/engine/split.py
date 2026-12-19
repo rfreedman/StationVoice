@@ -274,12 +274,40 @@ def _ffmpeg_slice(
     ]
     if reencode:
         # Mono matches source (AR Newsline is mono); fixed rate avoids
-        # intermittent libmp3lame "plane padding" failures.
-        cmd.extend(["-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-q:a", "2"])
+        # intermittent libmp3lame "plane padding" failures. The aresample
+        # filter forces a filter-graph buffer copy: without it, ffmpeg 7.1
+        # (Homebrew/macOS) hands under-padded decoded frames straight to
+        # libmp3lame on some seeks ("inadequate AVFrame plane padding",
+        # exit 234).
+        cmd.extend(
+            [
+                "-af",
+                "aresample=44100",
+                "-ac",
+                "1",
+                "-ar",
+                "44100",
+                "-c:a",
+                "libmp3lame",
+                "-q:a",
+                "2",
+            ]
+        )
     else:
         cmd.extend(["-acodec", "copy"])
     cmd.append(str(out_path))
-    _ = subprocess.run(cmd, check=True)
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        from app.newsline.split_job import SplitError
+
+        lines = [
+            line.strip() for line in (result.stderr or "").splitlines() if line.strip()
+        ]
+        detail = "; ".join(lines[:5]) or f"exit status {result.returncode}"
+        raise SplitError(
+            f"ffmpeg could not export {out_path.name} "
+            f"(exit {result.returncode}): {detail}"
+        )
 
 
 def remove_unplanned_mp3s(output_dir: Path, planned: set[Path]) -> int:
